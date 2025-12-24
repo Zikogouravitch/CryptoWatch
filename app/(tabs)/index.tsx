@@ -1,98 +1,241 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import {
+  StyleSheet, Text, View, FlatList, TouchableOpacity,
+  ActivityIndicator, SafeAreaView, Alert, TextInput
+} from 'react-native';
+import axios from 'axios';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+// -------- TYPES --------
+interface User {
+  id: number;
+  name: string;
+  email: string;
+}
 
-export default function HomeScreen() {
+const FAVORITES_KEY = '@my_favorites_ids';
+
+export default function App() {
+  // -------- STATES --------
+  const [users, setUsers] = useState<User[]>([]);
+  const [favorites, setFavorites] = useState<number[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [showOnlyFavs, setShowOnlyFavs] = useState<boolean>(false);
+
+  // POST form
+  const [newName, setNewName] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+
+  // -------- LIFECYCLE --------
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  // -------- LOGIC --------
+  const loadData = async () => {
+    setIsLoading(true);
+    try {
+      const response = await axios.get<User[]>(
+        'https://jsonplaceholder.typicode.com/users'
+      );
+      setUsers(response.data);
+
+      const storedFavs = await AsyncStorage.getItem(FAVORITES_KEY);
+      if (storedFavs) {
+        setFavorites(JSON.parse(storedFavs) as number[]);
+      }
+    } catch (error) {
+      Alert.alert('Erreur', 'Impossible de charger les données');
+      console.error(error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const toggleFavorite = async (userId: number) => {
+    try {
+      const newFavorites = favorites.includes(userId)
+        ? favorites.filter(id => id !== userId)
+        : [...favorites, userId];
+
+      setFavorites(newFavorites);
+      await AsyncStorage.setItem(
+        FAVORITES_KEY,
+        JSON.stringify(newFavorites)
+      );
+    } catch (error) {
+      console.error('Erreur de sauvegarde', error);
+    }
+  };
+
+  // -------- DÉFI 2 : CLEAR --------
+  const clearAll = async () => {
+    Alert.alert(
+      'Confirmation',
+      'Effacer tous les favoris ?',
+      [
+        { text: 'Annuler', style: 'cancel' },
+        {
+          text: 'Effacer',
+          style: 'destructive',
+          onPress: async () => {
+            await AsyncStorage.removeItem(FAVORITES_KEY);
+            setFavorites([]);
+          }
+        }
+      ]
+    );
+  };
+
+  // -------- DÉFI 3 : POST --------
+  const addFakeUser = async () => {
+    if (!newName || !newEmail) {
+      Alert.alert('Erreur', 'Nom et email requis');
+      return;
+    }
+
+    try {
+      const response = await axios.post<User>(
+        'https://jsonplaceholder.typicode.com/users',
+        {
+          name: newName,
+          email: newEmail
+        }
+      );
+
+      setUsers(prev => [...prev, response.data]);
+      setNewName('');
+      setNewEmail('');
+    } catch (error) {
+      Alert.alert('Erreur', 'Impossible d’ajouter utilisateur');
+      console.error(error);
+    }
+  };
+
+  // -------- FILTER --------
+  const displayedUsers = showOnlyFavs
+    ? users.filter(u => favorites.includes(u.id))
+    : users;
+
+  // -------- RENDER ITEM --------
+  const renderItem = ({ item }: { item: User }) => {
+    const isFav = favorites.includes(item.id);
+    return (
+      <View style={styles.card}>
+        <View>
+          <Text style={styles.name}>{item.name}</Text>
+          <Text style={styles.email}>{item.email}</Text>
+        </View>
+        <TouchableOpacity
+          onPress={() => toggleFavorite(item.id)}
+          style={[
+            styles.favButton,
+            isFav ? styles.favActive : styles.favInactive
+          ]}
+        >
+          <Text style={styles.favText}>{isFav ? '★' : '☆'}</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  };
+
+  // -------- UI --------
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+    <SafeAreaView style={styles.container}>
+      <Text style={styles.header}>Mon Répertoire API</Text>
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+      {/* FORM POST */}
+      <View style={styles.form}>
+        <TextInput
+          placeholder="Nom"
+          value={newName}
+          onChangeText={setNewName}
+          style={styles.input}
+        />
+        <TextInput
+          placeholder="Email"
+          value={newEmail}
+          onChangeText={setNewEmail}
+          style={styles.input}
+        />
+        <TouchableOpacity style={styles.addBtn} onPress={addFakeUser}>
+          <Text style={styles.btnText}>Ajouter utilisateur</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* BUTTONS */}
+      <View style={styles.actions}>
+        <TouchableOpacity
+          style={styles.actionBtn}
+          onPress={() => setShowOnlyFavs(!showOnlyFavs)}
+        >
+          <Text style={styles.btnText}>
+            {showOnlyFavs ? 'Voir tous' : 'Favoris'}
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.actionBtn, styles.danger]}
+          onPress={clearAll}
+        >
+          <Text style={styles.btnText}>Effacer tout</Text>
+        </TouchableOpacity>
+      </View>
+
+      {isLoading ? (
+        <ActivityIndicator size="large" />
+      ) : (
+        <FlatList
+          data={displayedUsers}
+          keyExtractor={item => item.id.toString()}
+          renderItem={renderItem}
+        />
+      )}
+    </SafeAreaView>
   );
 }
 
+// -------- STYLES --------
 const styles = StyleSheet.create({
-  titleContainer: {
+  container: { flex: 1, padding: 16, backgroundColor: '#f5f5f5' },
+  header: { fontSize: 24, fontWeight: 'bold', textAlign: 'center', marginBottom: 10 },
+
+  form: { marginBottom: 10 },
+  input: {
+    backgroundColor: 'white',
+    padding: 10,
+    borderRadius: 8,
+    marginBottom: 6
+  },
+  addBtn: {
+    backgroundColor: '#3498db',
+    padding: 10,
+    borderRadius: 8,
+    alignItems: 'center'
+  },
+
+  actions: { flexDirection: 'row', justifyContent: 'space-between', marginVertical: 10 },
+  actionBtn: {
+    backgroundColor: '#2ecc71',
+    padding: 10,
+    borderRadius: 8
+  },
+  danger: { backgroundColor: '#e74c3c' },
+
+  btnText: { color: 'white', fontWeight: 'bold' },
+
+  card: {
+    backgroundColor: 'white',
+    padding: 16,
+    borderRadius: 10,
+    marginBottom: 10,
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+    justifyContent: 'space-between'
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
-  },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
-  },
+  name: { fontWeight: 'bold' },
+  email: { color: '#555' },
+  favButton: { padding: 8 },
+  favActive: { backgroundColor: '#fff3cd' },
+  favInactive: { backgroundColor: '#eee' },
+  favText: { fontSize: 22, color: '#f1c40f' }
 });
